@@ -100,6 +100,9 @@ def get_supervielle_compra() -> float:
     invertidas respecto a las de Uala, asi que se leen las dos y se usa la mas
     alta: un banco siempre vende mas caro de lo que compra, y lo que vos pagas
     es el precio de venta del banco."""
+    # Diagnostico: muestra el texto crudo de la pagina para ver de donde salen los numeros.
+    texto = solo_seccion_principal(strip_html_tags(fetch_text(SUPERVIELLE_URL)))
+    print("DEBUG Supervielle (primeros 700 caracteres):", texto[:700])
     compras = get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
     vendes = get_precio(SUPERVIELLE_URL, VENDES_PATTERN, "Vendes a")
     print(f"Supervielle -> 'Compras a': {compras:.2f} | 'Vendes a': {vendes:.2f} (se usa la mas alta)")

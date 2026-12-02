@@ -101,8 +101,11 @@ def get_supervielle_compra() -> float:
     alta: un banco siempre vende mas caro de lo que compra, y lo que vos pagas
     es el precio de venta del banco."""
     # Diagnostico: muestra el texto crudo de la pagina para ver de donde salen los numeros.
-    texto = solo_seccion_principal(strip_html_tags(fetch_text(SUPERVIELLE_URL)))
-    print("DEBUG Supervielle (primeros 700 caracteres):", texto[:700])
+    texto = strip_html_tags(fetch_text(SUPERVIELLE_URL))
+    for etiqueta in ("Compras a", "Vendes a", "Supervielle"):
+        for m in list(re.finditer(etiqueta, texto))[:3]:
+            print(f"DEBUG [{etiqueta}] ...{texto[max(0, m.start()-80):m.start()+250]}...")
+    print("DEBUG precios 1.5xx/1.6xx en la pagina:", re.findall(r"1\.[56]\d\d,\d{2}", texto)[:20])
     compras = get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
     vendes = get_precio(SUPERVIELLE_URL, VENDES_PATTERN, "Vendes a")
     print(f"Supervielle -> 'Compras a': {compras:.2f} | 'Vendes a': {vendes:.2f} (se usa la mas alta)")

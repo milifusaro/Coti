@@ -48,6 +48,10 @@ HEADERS = {
 }
 
 
+class DatoDesactualizado(Exception):
+    """ComparaDolar avisa que la entidad no reporta precio nuevo hace tiempo."""
+
+
 def parse_ar_number(text: str) -> float:
     """Convierte '1.510,00' (formato argentino) a 1510.00 (float)."""
     return float(text.replace(".", "").replace(",", "."))
@@ -79,6 +83,10 @@ def get_precio(url: str, patron: re.Pattern, etiqueta: str) -> float:
     (compra o venta) segun el patron pasado."""
     html = fetch_text(url)
     seccion = solo_seccion_principal(strip_html_tags(html))
+    if "desactualizada" in seccion.lower():
+        raise DatoDesactualizado(
+            f"ComparaDolar marca la cotizacion de {url} como DESACTUALIZADA; no se usa."
+        )
     match = patron.search(seccion)
     if not match:
         raise RuntimeError(
@@ -94,22 +102,8 @@ def get_uala_compra() -> float:
 
 
 def get_supervielle_compra() -> float:
-    """Precio al que Supervielle te VENDE dolares (lo que vos pagas al comprar).
-
-    En la pagina del banco las etiquetas "Compras a" / "Vendes a" pueden venir
-    invertidas respecto a las de Uala, asi que se leen las dos y se usa la mas
-    alta: un banco siempre vende mas caro de lo que compra, y lo que vos pagas
-    es el precio de venta del banco."""
-    # Diagnostico: muestra el texto crudo de la pagina para ver de donde salen los numeros.
-    texto = strip_html_tags(fetch_text(SUPERVIELLE_URL))
-    for etiqueta in ("Compras a", "Vendes a", "Supervielle"):
-        for m in list(re.finditer(etiqueta, texto))[:3]:
-            print(f"DEBUG [{etiqueta}] ...{texto[max(0, m.start()-80):m.start()+250]}...")
-    print("DEBUG precios 1.5xx/1.6xx en la pagina:", re.findall(r"1\.[56]\d\d,\d{2}", texto)[:20])
-    compras = get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
-    vendes = get_precio(SUPERVIELLE_URL, VENDES_PATTERN, "Vendes a")
-    print(f"Supervielle -> 'Compras a': {compras:.2f} | 'Vendes a': {vendes:.2f} (se usa la mas alta)")
-    return max(compras, vendes)
+    """Precio al que Supervielle te vende dolares (lo que vos pagas al comprar)."""
+    return get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
 
 
 def get_fiwind_venta() -> float:
@@ -181,34 +175,48 @@ def main() -> None:
         sys.exit(1)
 
     # Se piden los tres precios una sola vez y se reusan en los dos chequeos.
-    uala_compra = get_uala_compra()
-    supervielle_compra = get_supervielle_compra()
-    fiwind_venta = get_fiwind_venta()
+    # Si alguno esta desactualizado en ComparaDolar, se saltean los chequeos que lo usan.
+    def pedir(funcion, nombre):
+        try:
+            return funcion()
+        except DatoDesactualizado as e:
+            print(f"AVISO: {nombre} desactualizado -> {e}")
+            return None
+
+    uala_compra = pedir(get_uala_compra, "Uala")
+    supervielle_compra = pedir(get_supervielle_compra, "Supervielle")
+    fiwind_venta = pedir(get_fiwind_venta, "Fiwind")
 
     # --- Chequeo 1: Uala vs Fiwind ---
-    chequear_y_avisar(
-        bot_token,
-        chat_id,
-        nombre_chequeo="Uala vs Fiwind",
-        precio_compra=uala_compra,
-        precio_venta=fiwind_venta,
-        threshold_ars=threshold_1,
-        detalle_compra="Comprar en Uala",
-        detalle_venta="Vender en Fiwind",
-    )
+    if uala_compra is None or fiwind_venta is None:
+        print("Se saltea el chequeo Uala vs Fiwind (dato desactualizado).\n")
+    else:
+        chequear_y_avisar(
+            bot_token,
+            chat_id,
+            nombre_chequeo="Uala vs Fiwind",
+            precio_compra=uala_compra,
+            precio_venta=fiwind_venta,
+            threshold_ars=threshold_1,
+            detalle_compra="Comprar en Uala",
+            detalle_venta="Vender en Fiwind",
+        )
 
     # --- Chequeo 2: (Supervielle - ajuste) vs Fiwind ---
-    supervielle_ajustado = supervielle_compra - ajuste_supervielle
-    chequear_y_avisar(
-        bot_token,
-        chat_id,
-        nombre_chequeo="Supervielle vs Fiwind",
-        precio_compra=supervielle_ajustado,
-        precio_venta=fiwind_venta,
-        threshold_ars=threshold_2,
-        detalle_compra=f"Comprar en Supervielle ({supervielle_compra:.2f} - {ajuste_supervielle:.2f})",
-        detalle_venta="Vender en Fiwind",
-    )
+    if supervielle_compra is None or fiwind_venta is None:
+        print("Se saltea el chequeo Supervielle vs Fiwind (dato desactualizado).\n")
+    else:
+        supervielle_ajustado = supervielle_compra - ajuste_supervielle
+        chequear_y_avisar(
+            bot_token,
+            chat_id,
+            nombre_chequeo="Supervielle vs Fiwind",
+            precio_compra=supervielle_ajustado,
+            precio_venta=fiwind_venta,
+            threshold_ars=threshold_2,
+            detalle_compra=f"Comprar en Supervielle ({supervielle_compra:.2f} - {ajuste_supervielle:.2f})",
+            detalle_venta="Vender en Fiwind",
+        )
 
 
 if __name__ == "__main__":

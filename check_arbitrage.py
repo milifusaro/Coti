@@ -94,8 +94,16 @@ def get_uala_compra() -> float:
 
 
 def get_supervielle_compra() -> float:
-    """Precio al que Supervielle te vende dolares (lo que vos pagas al comprar)."""
-    return get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
+    """Precio al que Supervielle te VENDE dolares (lo que vos pagas al comprar).
+
+    En la pagina del banco las etiquetas "Compras a" / "Vendes a" pueden venir
+    invertidas respecto a las de Uala, asi que se leen las dos y se usa la mas
+    alta: un banco siempre vende mas caro de lo que compra, y lo que vos pagas
+    es el precio de venta del banco."""
+    compras = get_precio(SUPERVIELLE_URL, COMPRAS_PATTERN, "Compras a")
+    vendes = get_precio(SUPERVIELLE_URL, VENDES_PATTERN, "Vendes a")
+    print(f"Supervielle -> 'Compras a': {compras:.2f} | 'Vendes a': {vendes:.2f} (se usa la mas alta)")
+    return max(compras, vendes)
 
 
 def get_fiwind_venta() -> float:
